@@ -5,7 +5,7 @@
   const { clamp, sign, W, H, RW, RH, M } = Q;
   const L = Q.L, F = Q.F, E = Q.E, PL = Q.PL, R = Q.R, C = Q.C, A = Q.A;
   const STEP = 1 / 120;
-  const BASE_TIME_SCALE = 0.81;
+  const BASE_TIME_SCALE = 0.972;
   const GLOBAL_MARK_LIMIT = 4;
   G.STOP_MARKS = 4;
   const STOP_KILL_PAUSE = 0.2;
