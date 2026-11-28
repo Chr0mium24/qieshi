@@ -147,6 +147,7 @@
       }
       for (const i of dark) { c[i * 3] *= 0.66; c[i * 3 + 1] *= 0.68; c[i * 3 + 2] *= 0.74; }
       const ol = o.ol || [9, 11, 17], gl = o.glow;
+      const white = (o.rim || 0) * (1 - (o.dim || 0) * 0.5);
       for (const i of outl) {
         a[i] = 2;
         c[i * 3] = ol[0]; c[i * 3 + 1] = ol[1]; c[i * 3 + 2] = ol[2];
@@ -157,7 +158,14 @@
         if (a[i + w] === 1) { hs += this.ht[i + w]; n++; }
         this.ht[i] = n ? hs / n - 2 : 0;
         this.sp[i] = 8; z[i] = -1e8;
-        if (gl) { this.em[i * 3] = gl[0]; this.em[i * 3 + 1] = gl[1]; this.em[i * 3 + 2] = gl[2]; }
+        const j = i * 3;
+        if (white) {
+          this.em[j] = white + (gl ? gl[0] * 0.25 : 0);
+          this.em[j + 1] = white + (gl ? gl[1] * 0.25 : 0);
+          this.em[j + 2] = white + (gl ? gl[2] * 0.25 : 0);
+        } else if (gl) {
+          this.em[j] = gl[0]; this.em[j + 1] = gl[1]; this.em[j + 2] = gl[2];
+        }
       }
       this.x0 = x0; this.x1 = x1; this.y0 = y0; this.y1 = y1;
       if (o.desat || o.tintA || o.flash || o.dim) {

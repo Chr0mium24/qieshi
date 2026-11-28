@@ -3,12 +3,13 @@
 (function () {
   const { clamp, approach, sign } = Q;
   const C = Q.C, L = Q.L, F = Q.F;
+  const GRAVITY_SCALE = 0.8;
   const PL = (Q.PL = {});
-  PL.SPEED = 1350;
+  PL.SPEED = 17500;
   PL.create = (x, y) => ({
     x, y, hw: 5, h: 26, vx: 0, vy: 0, facing: 1, ground: true, coyote: 0, jbuf: 0, jumpHeld: false,
     rollT: 0, rollCd: 0, rollDir: 1, wall: 0, sliding: false, lockT: 0, landT: 0, skidT: 0, dropT: 0,
-    ammo: 6, ammoT: 0, aiming: false, target: null, recoil: 0, aimHold: 0, aimAng: 0,
+    ammo: 6, ammoT: 0, aiming: false, target: null, aimPoint: null, recoil: 0, aimHold: 0, aimAng: 0,
     dead: false, deadT: 0, inv: 0, slashT: 0, phase: 0, t: 0, airT: 0, stepT: 0,
     pose: C.copyPose(C.P.idle), rig: null, cape: null, tail: null, muzzle: [x, y - 18], gfx: {},
   });
@@ -24,7 +25,7 @@
     pl.t += dt;
     if (pl.dead) {
       pl.deadT += dt;
-      pl.vy = Math.min(pl.vy + 1500 * dt, 640);
+      pl.vy = Math.min(pl.vy + 1500 * GRAVITY_SCALE * dt, 640);
       const r = L.move(pl, pl.vx * dt, pl.vy * dt);
       if (r.land || L.onGround(pl)) { pl.vy = 0; pl.vx = approach(pl.vx, 0, 900 * dt); pl.ground = true; } else pl.ground = false;
       if (r.wallX) pl.vx *= -0.3;
@@ -34,7 +35,7 @@
     const bR = 1, bJ = 1; // 主角速度恒定（只有瞄准时随主角时间变慢）
     const aiming = pl.aiming;
     let dir = 0;
-    if (!aiming && pl.slashT <= 0) dir = (Q.held('right') ? 1 : 0) - (Q.held('left') ? 1 : 0);
+    if (pl.slashT <= 0) dir = (Q.held('right') ? 1 : 0) - (Q.held('left') ? 1 : 0);
     pl.lockT -= dt; pl.coyote -= dt; pl.jbuf -= dt; pl.rollCd -= dt; pl.inv -= dt; pl.landT -= dt; pl.skidT -= dt; pl.dropT -= dt; pl.slashT -= dt; pl.aimHold -= dt;
     pl.recoil = Math.max(0, pl.recoil - dt * 7);
     if (Q.pressed('jump')) pl.jbuf = 0.13;
@@ -85,7 +86,7 @@
     if (pl.vy >= 0) pl.jumpHeld = false;
     pl.sliding = false;
     if (!pl.ground) {
-      let g = pl.vy < 0 ? 1500 : 2300;
+      let g = (pl.vy < 0 ? 1500 : 2300) * GRAVITY_SCALE;
       if (Q.held('jump') && Math.abs(pl.vy) < 80) g *= 0.55;
       pl.vy = Math.min(pl.vy + g * dt, 640);
       if (pl.wall && dir === pl.wall && pl.vy > 90) { pl.vy = 90; pl.sliding = true; if (Math.random() < dt * 20) F.dust(pl.x + pl.wall * 5, pl.y - 20, 1, { spd: 10, a: 0.25 }); }
@@ -104,8 +105,11 @@
       pl.vy = 0; pl.coyote = 0.1; pl.airT = 0;
       if (Math.abs(pl.vx) > 60) { pl.stepT -= dt * Math.abs(pl.vx) / 188; if (pl.stepT <= 0) { pl.stepT = 0.3; Q.S.play('step'); } }
     } else pl.airT += dt;
-    if (pl.ammo < 6) { pl.ammoT += dt; if (pl.ammoT >= 1.5) { pl.ammoT -= 1.5; pl.ammo++; Q.S.play('reload'); G.hud.cyl(); } }
-    else pl.ammoT = 0;
+    if (pl.ammo >= 6) pl.ammoT = 0;
+    else if (G.stop.phase !== 'active') {
+      pl.ammoT += dt;
+      if (pl.ammoT >= 1.5) { pl.ammoT -= 1.5; pl.ammo++; Q.S.play('reload'); G.hud.cyl(); }
+    }
     PL.pose(pl, dt);
     PL.cloth(pl, dt);
   };
@@ -138,7 +142,8 @@
     if (!pl.dead && pl.slashT <= 0 && pl.rollT <= 0 && (pl.aiming || pl.aimHold > 0)) {
       const sh = pl.rig ? [pl.x + pl.facing * pl.rig.sh[0], pl.y + pl.rig.sh[1]] : [pl.x, pl.y - 21];
       let dx = Math.cos(pl.aimAng), dy = Math.sin(pl.aimAng);
-      if (pl.aiming && pl.target && pl.target.alive) { dx = pl.target.x - sh[0]; dy = pl.target.y - pl.target.h * 0.55 - sh[1]; pl.aimAng = Math.atan2(dy, dx); }
+      const point = pl.aiming && (pl.target ? Q.E.center(pl.target) : pl.aimPoint);
+      if (point) { dx = point[0] - sh[0]; dy = point[1] - sh[1]; pl.aimAng = Math.atan2(dy, dx); }
       const ap = clamp(Math.atan2(dx * pl.facing, dy), 0.12, Math.PI - 0.12);
       tgt.aF1 = ap + pl.recoil * 0.45; tgt.aF2 = 0.06 + pl.recoil * 0.2; tgt.gun = ap + pl.recoil * 0.6;
       tgt.aB1 = ap * 0.35 - 0.4; tgt.aB2 = 0.9;
@@ -199,7 +204,7 @@
     pb.begin(40 + fx, 62 + fy, pl.facing);
     const save = [pl.cape, pl.tail];
     pl.cape = pl.capeW; pl.tail = pl.tailW;
-    C.drawPlayer(pb, pl, o);
+    C.drawPlayer(pb, pl, { ...o, rim: 175 });
     pl.cape = save[0]; pl.tail = save[1];
     pb.toGfx(pl.gfx);
     pl.gfx.dx = Math.floor(pl.x) - 40; pl.gfx.dy = Math.floor(pl.y) - 62;

@@ -57,8 +57,9 @@
   Q.act = {
     left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
     jump: ['Space', 'KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
-    roll: ['ShiftLeft', 'ShiftRight'], aim: ['KeyK'], fire: ['KeyJ'], skill: ['KeyL'],
-    u1: ['Digit1', 'Numpad1'], u2: ['Digit2', 'Numpad2'], restart: ['KeyR'], help: ['KeyH'],
+    roll: ['ShiftLeft', 'ShiftRight'], aim: ['Mouse2'], fire: ['Mouse0'], skill: ['KeyE'],
+    toggleSlash: ['Digit1', 'Numpad1'], toggleStop: ['Digit2', 'Numpad2'],
+    restart: ['KeyR'], help: ['KeyH'],
   };
   const GAME = new Set(Object.values(Q.act).flat());
   Q.held = (a) => Q.act[a].some((c) => K.down.has(c));

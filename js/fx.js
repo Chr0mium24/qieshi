@@ -200,8 +200,32 @@
     e.globalAlpha = 1; e.globalCompositeOperation = 'source-over';
   };
 
+  F.drawMarks = function (x, hx, by, count, color = '#5ef0ff', mask = null) {
+    if (count <= 0) return;
+    x.save();
+    x.globalCompositeOperation = 'lighter';
+    x.fillStyle = color;
+    for (let i = 0; i < count; i++) {
+      const px = hx + Math.round((i - (count - 1) / 2) * 12);
+      x.globalAlpha = 1;
+      x.fillRect(px - 3, by - 1, 6, 2); x.fillRect(px - 1, by - 3, 2, 6);
+      x.globalAlpha = 0.5;
+      x.fillRect(px - 5, by - 1, 2, 2); x.fillRect(px + 3, by - 1, 2, 2);
+      x.fillRect(px - 1, by - 5, 2, 2); x.fillRect(px - 1, by + 3, 2, 2);
+      if (mask) { mask.fillStyle = '#fff'; mask.fillRect(px - 5, by - 5, 10, 10); }
+    }
+    x.restore();
+  };
+
   // 子弹
-  F.drawShots = function (R, stopped) {
+  F.shotTrace = function (b, x, y) {
+    const dx = x - b.x, dy = y - b.y;
+    const scale = Math.min(1, 110 / (Math.hypot(dx, dy) || 1));
+    const x0 = x - dx * scale, y0 = y - dy * scale;
+    F.part({ k: 'streak', x0, y0, x1: x, y1: y, x, y, vx: 0, vy: 0, c: b.killer ? F.GD : F.CY, w: 2.5, life: 0.075, clock: 'r' });
+    F.light((x0 + x) / 2, (y0 + y) / 2, b.killer ? [1, 0.9, 0.6] : [0.35, 0.9, 1], 4.5, 64, 0.075, { clock: 'r' });
+  };
+  F.drawShots = function (R) {
     const e = R.emi.x, cx = R.cx, cy = R.cy, mb = R.mB.x;
     e.globalCompositeOperation = 'lighter'; e.lineCap = 'round';
     for (const b of F.shots) {
@@ -215,7 +239,7 @@
         const ux = Math.cos(b.ang), uy = Math.sin(b.ang);
         e.globalAlpha = 1; e.strokeStyle = rgba(F.WH, 1); e.lineWidth = 1.5;
         e.beginPath(); e.moveTo(b.x - cx - ux * 3, b.y - cy - uy * 3); e.lineTo(b.x - cx + ux * 2, b.y - cy + uy * 2); e.stroke();
-        R.light(b.x, b.y, 8, [1, 0.9, 0.6], 0.7, 40, { pri: 3 });
+        R.light(b.x, b.y, 8, [1, 0.9, 0.6], 3.5, 40, { pri: 3 });
         continue;
       }
       for (const [w, c, al] of [[b.killer ? 5 : 3.5, col, 0.22], [b.killer ? 2.5 : 1.8, col, 0.55], [1, F.WH, 1]]) {
@@ -225,10 +249,12 @@
         e.stroke();
       }
       if (b.killer) { mb.globalAlpha = 1; mb.fillStyle = '#fff'; mb.fillRect(Math.round(b.x - cx) - 3, Math.round(b.y - cy) - 3, 7, 7); }
-      R.light(b.x, b.y, 8, b.killer ? [1, 0.9, 0.6] : [0.35, 0.9, 1], 0.9, 64, { pri: 2 });
+      R.light(b.x, b.y, 8, b.killer ? [1, 0.9, 0.6] : [0.35, 0.9, 1], 4.5, 64, { pri: 2 });
     }
     for (const b of F.eshots) {
       const pts = b.trail.concat([[b.x, b.y]]);
+      e.globalAlpha = 0.8; e.strokeStyle = '#ff334d'; e.lineWidth = 1.4;
+      e.beginPath(); e.arc(b.x - cx, b.y - cy, 9, 0, Math.PI * 2); e.stroke();
       for (const [w, c, al] of [[3, F.OR, 0.3], [1.6, F.OR, 0.8], [1, [255, 230, 180], 1]]) {
         e.globalAlpha = al; e.strokeStyle = rgba(c, 1); e.lineWidth = w;
         e.beginPath();

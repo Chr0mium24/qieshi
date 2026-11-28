@@ -1,5 +1,5 @@
 'use strict';
-// 合成音效（无外部素材）
+// 合成音效与背景音乐（无外部素材）
 (function () {
   const S = (Q.S = { ctx: null, last: {} });
   S.init = function () {
@@ -22,26 +22,101 @@
       const ag = A.createGain(); ag.gain.value = 0.12;
       amb.connect(af); af.connect(ag); ag.connect(S.master); amb.start();
       for (const [f, g] of [[55, 0.03], [110, 0.012], [167, 0.006]]) { const o = A.createOscillator(); o.frequency.value = f; const og = A.createGain(); og.gain.value = g; o.connect(og); og.connect(S.master); o.start(); }
+      startMusic(A, comp);
+      if (A.state === 'suspended') A.resume();
     } catch (e) { S.ctx = null; }
   };
   S.slow = function (k) {
     if (!S.ctx) return;
     S.lp.frequency.setTargetAtTime(18000 * Math.pow(1 - k, 2) + 600 * k, S.ctx.currentTime, 0.05);
+    S.musicFilter.frequency.setTargetAtTime(13500 * (1 - k) ** 2 + 700 * k, S.ctx.currentTime, 0.15);
+    S.musicGain.gain.setTargetAtTime(0.30 - 0.10 * k, S.ctx.currentTime, 0.15);
   };
   function env(g, t, a, d, v) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
-  function noise(t, dur, o) {
+  function noise(t, dur, o, out = S.master) {
     const A = S.ctx, s = A.createBufferSource(); s.buffer = S.noiseBuf;
     const f = A.createBiquadFilter(); f.type = o.type || 'bandpass'; f.Q.value = o.q || 1;
     f.frequency.setValueAtTime(o.f0 || 1000, t); if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + dur);
     const g = A.createGain(); env(g, t, o.a || 0.003, dur, o.g || 0.3);
-    s.connect(f); f.connect(g); g.connect(S.master);
+    s.connect(f); f.connect(g); g.connect(out);
     s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
   }
-  function tone(t, dur, o) {
+  function tone(t, dur, o, out = S.master) {
     const A = S.ctx, s = A.createOscillator(); s.type = o.w || 'sine';
     s.frequency.setValueAtTime(o.f0, t); if (o.f1) s.frequency.exponentialRampToValueAtTime(o.f1, t + dur);
     const g = A.createGain(); env(g, t, o.a || 0.003, dur, o.g || 0.2);
-    s.connect(g); g.connect(S.master); s.start(t); s.stop(t + dur + 0.05);
+    if (o.cutoff) {
+      const f = A.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.85;
+      f.frequency.setValueAtTime(o.cutoff, t);
+      f.frequency.exponentialRampToValueAtTime(o.cutoff * 0.38, t + dur);
+      s.connect(f); f.connect(g);
+    } else s.connect(g);
+    g.connect(out); s.start(t); s.stop(t + dur + 0.05);
+  }
+  const midi = (note) => 440 * 2 ** ((note - 69) / 12);
+  const progression = [
+    { root: 42, chord: [49, 54, 57, 61] },
+    { root: 40, chord: [47, 52, 55, 61] },
+    { root: 38, chord: [45, 50, 54, 61] },
+    { root: 37, chord: [44, 49, 53, 62] },
+  ];
+  const lead = [[73, 69], [68, 67], [66, 62], [61, 60]];
+  function startMusic(A, output) {
+    const beat = 60 / 96, step = beat / 4;
+    const drums = A.createGain(), synth = A.createGain();
+    S.musicFilter = A.createBiquadFilter();
+    S.musicFilter.type = 'lowpass';
+    S.musicFilter.frequency.value = 13500;
+    S.musicGain = A.createGain();
+    S.musicGain.gain.value = 0.30;
+    drums.connect(S.musicFilter); synth.connect(S.musicFilter);
+    S.musicFilter.connect(S.musicGain); S.musicGain.connect(output);
+
+    let index = 0, next = A.currentTime + 0.06;
+    function schedule() {
+      if (A.state !== 'running') return;
+      const now = A.currentTime;
+      if (next < now) {
+        const missed = Math.ceil((now - next) / step);
+        index = (index + missed) % 128;
+        next += missed * step;
+      }
+      while (next < now + 0.12) {
+        const bar = index >> 4, pulse = index % 16;
+        const { root, chord } = progression[bar % 4];
+        const t = next;
+        if (pulse === 0 || pulse === 8 || (bar >= 4 && pulse === 14)) {
+          tone(t, 0.31, { f0: 96, f1: 33, g: pulse === 14 ? 0.40 : 0.76 }, drums);
+          synth.gain.setValueAtTime(0.48, t);
+          synth.gain.linearRampToValueAtTime(1, t + 0.24);
+        }
+        if (pulse === 12) {
+          noise(t, 0.20, { f0: 1050, q: 3.2, g: 0.20 }, drums);
+          tone(t, 0.18, { w: 'triangle', f0: 171, f1: 143, g: 0.14 }, drums);
+        }
+        if (pulse === 5 || pulse === 10 || (bar >= 4 && pulse === 15)) {
+          noise(t, 0.08, { f0: 3900, q: 4, g: 0.08 }, drums);
+        }
+        if (pulse === 0 || pulse === 8) {
+          const f0 = midi(root);
+          tone(t, 0.92, { w: 'sawtooth', f0, cutoff: 400, a: 0.025, g: 0.24 }, synth);
+          tone(t, 0.80, { f0: f0 / 2, a: 0.025, g: 0.19 }, synth);
+        }
+        if (pulse === 0) {
+          for (const note of chord) tone(t, 2.15, { w: 'sawtooth', f0: midi(note), cutoff: 660, a: 0.23, g: 0.057 }, synth);
+        }
+        const accent = [4, 11].indexOf(pulse);
+        if (bar >= 4 && accent !== -1) {
+          const f0 = midi(lead[bar % 4][accent]);
+          tone(t, 0.66, { w: 'triangle', f0, a: 0.07, g: 0.12 }, synth);
+          tone(t + beat * 0.75, 0.48, { w: 'triangle', f0, a: 0.11, g: 0.036 }, synth);
+        }
+        index = (index + 1) % 128;
+        next += step;
+      }
+    }
+    schedule();
+    setInterval(schedule, 25);
   }
   const SFX = {
     shot: (t) => { noise(t, 0.09, { type: 'highpass', f0: 1800, g: 0.45 }); tone(t, 0.08, { w: 'square', f0: 240, f1: 50, g: 0.22 }); tone(t, 0.03, { f0: 2400, f1: 900, g: 0.12 }); },
@@ -69,7 +144,6 @@
     dash: (t) => noise(t, 0.25, { f0: 2200, f1: 500, q: 1.5, g: 0.3 }),
     beam: (t) => { tone(t, 0.3, { w: 'sawtooth', f0: 2000, f1: 180, g: 0.25 }); noise(t, 0.3, { type: 'highpass', f0: 2500, g: 0.3 }); },
     death: (t) => { tone(t, 0.7, { f0: 220, f1: 40, g: 0.5 }); noise(t, 0.4, { f0: 600, f1: 3000, q: 4, g: 0.3 }); },
-    unlock: (t) => { [660, 990, 1320, 1980].forEach((f, i) => tone(t + i * 0.06, 0.5, { f0: f, g: 0.08 })); },
     restart: (t) => { noise(t, 0.25, { f0: 5000, f1: 400, q: 2, g: 0.25 }); },
   };
   S.play = function (name, v = 1) {

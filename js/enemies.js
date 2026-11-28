@@ -4,8 +4,12 @@
   const { clamp, approach, sign, rnd, angDiff } = Q;
   const C = Q.C, L = Q.L, F = Q.F;
   const E = (Q.E = {});
-  E.R = 0.8;          // 每层标记的时间比例
-  E.DUR = 3.6;        // 标记持续（主角时间）
+  E.R = 0.6;          // 每层标记的时间比例
+  E.DUR = 4.2;        // 标记持续（主角时间）
+  const SHOT_SPEED = 690;
+  const SHOT_PERIOD_SCALE = 0.7;
+  const SHOT_LOCK_TIME = 0.5;
+  const BRUTE_WINDUP = 0.9, DASHER_WINDUP = 0.5, SNIPER_CHARGE = 1.5;
   const TY = {
     trooper: { hw: 6, h: 28, walk: 40, range: 360, eye: 25, react: 0.42 },
     brute: { hw: 11, h: 38, walk: 30, chase: 56, range: 300, eye: 33, react: 0.5 },
@@ -35,7 +39,7 @@
       anim: Math.random() * 10, phase: 0, pose: C.copyPose(BASE[sp.type]), rig: null, gfx: {},
       aimW: sp.f > 0 ? 0.3 : Math.PI - 0.3, aimL: 1.2, aimT: 0, cd: 0, lostT: 0, lastX: sp.x, lastY: sp.y, see: false,
       flash: 0, flinch: 0, glow: 0, special: false, charge: 0, bounds: L.bounds(sp.x, sp.y, T.hw), pdir: sp.f,
-      burst: 0, burstT: 0, alertT: 0, spawnT: 0, locked: false, scarf: null, scarfW: null, muzzle: [sp.x, sp.y - 20],
+      alertT: 0, spawnT: 0, locked: false, scarf: null, scarfW: null, muzzle: [sp.x, sp.y - 20],
     };
   };
   E.box = (e) => [e.x - e.hw, e.y - e.h, e.x + e.hw, e.y];
@@ -66,7 +70,7 @@
     const sx = e.x, sy = e.y - TY[e.type].eye + 3;
     const want = Math.atan2(ty - sy, tx - sx);
     const d = angDiff(e.aimW, want);
-    e.aimW += clamp(d, -rate * dt, rate * dt);
+    e.aimW += clamp(Q.damp(0, d, rate * 2, dt), -rate * dt, rate * dt);
     return Math.abs(angDiff(e.aimW, want));
   };
   const localAim = (e) => {
@@ -109,20 +113,20 @@
           e.facing = sign(dx) || e.facing;
           const err = aimToward(e, pl.x, pl.y - 15, 3.0, dt);
           e.aimT += dt;
-          if (e.cd <= 0 && e.aimT > 0.5 && err < 0.16) { e.state = 'burst'; e.burst = 3; e.burstT = 0.02; }
+          if (e.cd <= 0 && e.aimT > 0.5 && err < 0.16) { e.state = 'shoot'; e.st = SHOT_LOCK_TIME; }
           if (Math.abs(dx) < 64) walk(e, -sign(dx) * 34, dt); else e.vx = approach(e.vx, 0, 600 * dt);
         } else {
           e.aimT = 0;
           if (Math.abs(e.lastX - e.x) > 10) walk(e, sign(e.lastX - e.x) * 46, dt); else e.vx = approach(e.vx, 0, 600 * dt);
           if (e.lostT > 3.5) { e.state = 'patrol'; }
         }
-      } else if (st === 'burst') {
-        aimToward(e, pl.x, pl.y - 15, 1.6, dt);
+      } else if (st === 'shoot') {
         e.vx = approach(e.vx, 0, 600 * dt);
-        e.burstT -= dt;
-        if (e.burstT <= 0) {
-          E.fire(e, G); e.burst--; e.burstT = 0.1;
-          if (e.burst <= 0) { e.state = 'engage'; e.cd = 0.85 + Math.random() * 0.35; e.aimT = 0.25; }
+        e.st -= dt;
+        if (e.st <= 0) {
+          E.fire(e, G);
+          // 缩短整轮开火间隔，保留开枪前固定的锁定时间。
+          e.state = 'engage'; e.cd = (1.07 + Math.random() * 0.35) * SHOT_PERIOD_SCALE - SHOT_LOCK_TIME; e.aimT = 0.25;
         }
       }
     } else if (e.type === 'brute') {
@@ -131,13 +135,13 @@
           const tx = e.see ? pl.x : e.lastX;
           if (Math.abs(tx - e.x) > 30) walk(e, sign(tx - e.x) * T.chase, dt, 400); else { e.vx = approach(e.vx, 0, 500 * dt); e.facing = sign(dx) || e.facing; }
           if (e.see && Math.abs(dx) < 58 && Math.abs(dy) < 40 && e.cd <= 0) {
-            e.state = 'windup'; e.st = 0.9; e.special = true; e.facing = sign(dx) || e.facing;
-            E.telegraph(e, G);
+            e.state = 'windup'; e.st = BRUTE_WINDUP; e.special = true; e.facing = sign(dx) || e.facing;
+            Q.S.play('tele');
           }
         } else { e.vx = approach(e.vx, 0, 500 * dt); if (e.lostT > 4) e.state = 'patrol'; }
       } else if (st === 'windup') {
-        e.vx = approach(e.vx, 0, 900 * dt); e.st -= dt; e.glow = 1 - e.st / 0.9;
-        if (e.st < 0.25 && !e.flash2) { e.flash2 = true; E.telegraph(e, G, true); }
+        e.vx = approach(e.vx, 0, 900 * dt); e.st -= dt; e.glow = 1 - e.st / BRUTE_WINDUP;
+        if (e.st < 0.25 && !e.flash2) { e.flash2 = true; Q.S.play('tele2'); }
         if (e.st <= 0) {
           e.state = 'slam'; e.st = 0.16; e.special = false; e.flash2 = false; e.hitDone = false;
           for (const d of [-1, 1]) F.shocks.push({ x: e.x + d * 10, y: e.y, d, v: 280, life: 0.42, max: 0.42 });
@@ -165,7 +169,7 @@
           else if (Math.abs(dx) < 34) walk(e, -sign(dx) * 70, dt, 900);
           else e.vx = approach(e.vx, 0, 900 * dt);
           if (Math.abs(dx) > 34 && Math.abs(dx) < 175 && Math.abs(dy) < 30 && e.cd <= 0) {
-            e.state = 'windup'; e.st = 0.5; e.special = true; E.telegraph(e, G);
+            e.state = 'windup'; e.st = DASHER_WINDUP; e.special = true; Q.S.play('tele');
           }
         } else {
           if (Math.abs(e.lastX - e.x) > 10 && e.lostT < 2) walk(e, sign(e.lastX - e.x) * 110, dt); else e.vx = approach(e.vx, 0, 900 * dt);
@@ -193,12 +197,12 @@
         e.aimL = base; e.aimW = Math.atan2(Math.cos(base), Math.sin(base) * e.facing);
         if (e.see) E.alert(e, G);
       } else if (st === 'charge') {
-        e.st += dt; e.special = true; e.charge = clamp(e.st / 1.5, 0, 1);
-        if (e.st < 1.05) {
+        e.st += dt; e.special = true; e.charge = clamp(e.st / SNIPER_CHARGE, 0, 1);
+        if (e.st < SNIPER_CHARGE - SHOT_LOCK_TIME) {
           aimToward(e, pl.x, pl.y - 14, 2.4, dt); e.facing = sign(dx) || e.facing;
           if (e.lostT > 0.6) { e.state = 'scan'; e.special = false; e.charge = 0; }
-        } else if (!e.locked) { e.locked = true; E.telegraph(e, G, true); }
-        if (e.st >= 1.5) {
+        } else if (!e.locked) { e.locked = true; Q.S.play('tele2'); }
+        if (e.st >= SNIPER_CHARGE) {
           e.locked = false; e.special = false; e.charge = 0; e.state = 'cool'; e.st = 1.4;
           E.beam(e, G);
         }
@@ -208,7 +212,7 @@
       }
     }
     if (e.type !== 'sniper') {
-      if (e.state === 'engage' || e.state === 'burst') localAim(e);
+      if (e.state === 'engage' || e.state === 'shoot') localAim(e);
       else { e.aimL = Q.damp(e.aimL, 1.15 + Math.sin(e.anim * 1.3) * 0.04, 6, dt); e.aimW = Math.atan2(Math.cos(e.aimL), Math.sin(e.aimL) * e.facing); }
     } else if (e.state !== 'scan') localAim(e);
     // 物理
@@ -226,17 +230,9 @@
     E.cloth(e, dt);
   };
 
-  E.telegraph = function (e, G, second) {
-    const p = e.type === 'brute' ? [e.x + e.facing * 4, e.y - 34] : e.type === 'dasher' ? (e.bladeW || [e.x, e.y - 18]) : e.muzzle;
-    F.glint(p[0], p[1], second ? F.WH : [255, 220, 200], second ? 13 : 10, 0.32, 'w');
-    F.ring(p[0], p[1], 2, second ? 26 : 20, [255, 80, 60], 0.35, 1.5, 'w');
-    F.light(p[0], p[1], [1, 0.5, 0.4], second ? 1.6 : 1.1, 90, 0.2);
-    e.flashT = 0.3;
-    Q.S.play(second ? 'tele2' : 'tele');
-  };
   E.fire = function (e, G) {
     const a = e.aimW + rnd(-0.035, 0.035), m = e.muzzle;
-    F.eshots.push({ x: m[0], y: m[1], vx: Math.cos(a) * 360, vy: Math.sin(a) * 360, trail: [], life: 2.6, src: e });
+    F.eshots.push({ x: m[0], y: m[1], vx: Math.cos(a) * SHOT_SPEED, vy: Math.sin(a) * SHOT_SPEED, trail: [], life: 2.6, src: e });
     F.light(m[0], m[1], [1, 0.6, 0.3], 1.0, 60, 0.06);
     F.glint(m[0], m[1], [255, 200, 140], 3, 0.08, 'w');
     e.flinch = 0.5;
@@ -303,15 +299,14 @@
   E.draw = function (e, pb, R, G) {
     const fx = e.x - Math.floor(e.x), fy = e.y - Math.floor(e.y);
     pb.begin(40 + fx, 66 + fy, e.facing);
-    const o = {};
+    const o = { rim: 145 };
     if (e.frozen) { o.tint = [170, 220, 240]; o.tintA = 0.42; o.emTint = [4, 16, 22]; o.glow = [30, 120, 160]; o.ol = [16, 34, 50]; if (e.flash > 0) o.flash = clamp(e.flash * 4, 0, 0.5); }
     else {
       if (e.flash > 0) o.flash = clamp(e.flash * 6, 0, 0.75);
-      if (e.special && (e.flashT > 0 || Math.floor(G.realT * 14) % 2 === 0)) o.glow = e.flashT > 0 ? [255, 230, 220] : [255, 50, 40];
+      if (e.special) o.glow = [255, 50, 40];
       else if (e.marks > 0) o.glow = [20, 110, 140];
       if (e.spawnT > 0) { o.dim = clamp(e.spawnT / 0.6, 0, 1) * 0.8; o.glow = [255, 60, 60]; }
     }
-    e.flashT = (e.flashT || 0) - (G.frameDt || 1 / 60);
     e.flash = (e.flash || 0) - (G.frameDt || 1 / 60);
     const sv = e.scarf; e.scarf = e.scarfW;
     C.drawEnemy(pb, e, o);
@@ -328,28 +323,23 @@
     const hx = Math.round(e.x - cx), hy = Math.round(e.y - e.h - cy);
     const isT = G.pl.target === e && G.aimK > 0;
     const mk = isT ? R.mA.x : null;
-    if ((e.state === 'engage' || e.state === 'burst') && e.type === 'trooper' && e.see) laser(R, e, [255, 40, 30], 0.3, 380);
+    if (e.type === 'trooper' && (e.state === 'shoot' || (e.state === 'engage' && e.see))) laser(R, e, [255, 40, 30], 0.3, 380);
     if (e.type === 'sniper') {
       if (e.state === 'scan') laser(R, e, [255, 40, 160], 0.13, 420);
       else if (e.state === 'charge' || e.state === 'react') {
-        const lk = e.locked, bl = lk && Math.floor(G.realT * 20) % 2 === 0;
-        laser(R, e, bl ? [255, 255, 255] : [255, 50, 190], lk ? 0.9 : 0.35 + e.charge * 0.4, 900, lk ? 2 : 1);
+        const lk = e.locked;
+        laser(R, e, [255, 50, 190], lk ? 0.9 : 0.35 + e.charge * 0.4, 900, lk ? 2 : 1);
       }
     }
+    if (e.special) drawTelegraph(x, e, cx, cy, G.realT);
     if (e.marks > 0) {
-      const n = e.marks, warn = e.markT < 1.1;
+      const warn = e.markT < 1.1;
       const vis = !warn || Math.sin(G.realT * (14 + (1.1 - e.markT) * 26)) > -0.2;
-      const by = hy - 9;
-      if (vis) for (let i = 0; i < n; i++) {
-        const px = hx + Math.round((i - (n - 1) / 2) * 6);
-        x.globalAlpha = 1; x.fillStyle = e.frozen ? '#e8fbff' : '#5ef0ff';
-        x.fillRect(px - 1, by, 3, 1); x.fillRect(px, by - 1, 1, 3);
-        x.globalAlpha = 0.5; x.fillRect(px - 2, by, 1, 1); x.fillRect(px + 2, by, 1, 1); x.fillRect(px, by - 2, 1, 1); x.fillRect(px, by + 2, 1, 1);
-        if (mk) { mk.fillStyle = '#fff'; mk.fillRect(px - 2, by - 2, 5, 5); }
-      }
+      const by = hy - 12;
+      if (vis) F.drawMarks(x, hx, by, e.marks, e.frozen ? '#e8fbff' : '#5ef0ff', mk);
       const w = Math.round(16 * clamp(e.markT / E.DUR, 0, 1));
-      x.globalAlpha = 0.85; x.fillStyle = warn ? '#ffffff' : '#3fd8f0'; x.fillRect(hx - 8, by + 4, w, 1);
-      x.globalAlpha = 0.25; x.fillRect(hx - 8 + w, by + 4, 16 - w, 1);
+      x.globalAlpha = 0.85; x.fillStyle = warn ? '#ffffff' : '#3fd8f0'; x.fillRect(hx - 8, by + 7, w, 1);
+      x.globalAlpha = 0.25; x.fillRect(hx - 8 + w, by + 7, 16 - w, 1);
       if (e.frozen) {
         const r = e.h * 0.62, a0 = -Math.PI / 2, a1 = a0 + Math.PI * 2 * clamp(e.markT / E.DUR, 0, 1);
         x.globalAlpha = 0.55; x.strokeStyle = '#a8f4ff'; x.lineWidth = 1;
@@ -359,11 +349,33 @@
     }
     if (e.alertT > 0) {
       const k = clamp(e.alertT / 0.7, 0, 1), pop = k > 0.85 ? 2 : 0;
+      const alertY = hy - pop - (e.marks > 0 ? 11 : 0);
       x.globalAlpha = Math.min(1, k * 2); x.fillStyle = '#ff4a3a';
-      x.fillRect(hx - 1, hy - 18 - pop, 2, 6); x.fillRect(hx - 1, hy - 10 - pop, 2, 2);
+      x.fillRect(hx - 1, alertY - 18, 2, 6); x.fillRect(hx - 1, alertY - 10, 2, 2);
     }
     x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
   };
+  function drawTelegraph(ctx, e, cx, cy, time) {
+    const sniper = e.type === 'sniper';
+    const duration = sniper ? SNIPER_CHARGE : e.type === 'brute' ? BRUTE_WINDUP : DASHER_WINDUP;
+    const remaining = sniper ? duration - e.st : e.st;
+    const progress = clamp(1 - remaining / duration, 0, 1);
+    const p = sniper ? e.muzzle : e.type === 'brute' ? [e.x + e.facing * 4, e.y - 34] : (e.bladeW || [e.x, e.y - 18]);
+    const size = 5 + 15 * progress, angle = progress * Math.PI * 1.75;
+    const bright = remaining > 0.2 || Math.floor(time * 24) % 2 === 0;
+    ctx.save();
+    ctx.translate(p[0] - cx, p[1] - cy);
+    ctx.rotate(angle);
+    ctx.globalAlpha = bright ? 0.48 : 0.12;
+    ctx.fillStyle = sniper ? '#ff32be' : '#ff543c';
+    ctx.fillRect(-size, -2, size * 2, 4);
+    ctx.fillRect(-2, -size, 4, size * 2);
+    ctx.globalAlpha = bright ? 0.95 : 0.22;
+    ctx.fillStyle = '#fff4df';
+    ctx.fillRect(-size, -0.5, size * 2, 1);
+    ctx.fillRect(-0.5, -size, 1, size * 2);
+    ctx.restore();
+  }
   function laser(R, e, col, a, len, w = 1) {
     const m = e.muzzle, x1 = m[0] + Math.cos(e.aimW) * len, y1 = m[1] + Math.sin(e.aimW) * len;
     const hit = L.ray(m[0], m[1], x1, y1), ex = hit ? hit.x : x1, ey = hit ? hit.y : y1;
