@@ -101,6 +101,7 @@ precision highp float;
 uniform sampler2D uLit, uB1, uB2, uMA, uMB, uFg, uNrm;
 uniform vec2 uScreen, uOff, uBRes, uSub; uniform float uScale;
 uniform float uAim, uStop, uSlow, uFlash, uInv, uDead, uTime, uChroma, uGlitch;
+uniform vec3 uStopWave;
 uniform vec4 uRip[8]; uniform int uNR;
 out vec4 o;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
@@ -109,6 +110,11 @@ void main(){
   vec2 s = vec2(gl_FragCoord.x, uScreen.y - gl_FragCoord.y);
   vec2 q = (s - uOff)/uScale;
   if(q.x < 0.0 || q.y < 0.0 || q.x >= ${W}.0 || q.y >= ${H}.0){ o = vec4(0.0,0.0,0.0,1.0); return; }
+  float stopMix = uStop;
+  if(uStopWave.z >= 0.0){
+    float d = length(q - uStopWave.xy);
+    stopMix *= 1.0 - smoothstep(max(0.0, uStopWave.z - 6.0), uStopWave.z + 0.001, d);
+  }
   if(uGlitch > 0.0){
     float band = floor(q.y/5.0), r = hash(vec2(band, floor(uTime*24.0)));
     if(r < uGlitch*0.45) q.x += (r - uGlitch*0.22)*uGlitch*40.0;
@@ -145,7 +151,7 @@ void main(){
   c = mix(c, vec3(lum)*vec3(0.78,0.9,1.05), fa*0.38);
   c *= 1.0 - fa*0.3;
   c += uAim*mA*c*0.25;
-  float fs = uStop*(1.0 - mB);
+  float fs = stopMix*(1.0 - mB);
   vec3 cs = vec3(pow(lum, 0.9))*vec3(0.58,0.8,1.08);
   cs += vec3(0.02,0.05,0.08);
   c = mix(c, cs, fs);
@@ -156,9 +162,9 @@ void main(){
   c = mix(c, vec3(lum)*vec3(1.15,0.42,0.42), uDead*0.65);
   c = (c*(2.51*c + 0.03))/(c*(2.43*c + 0.59) + 0.14);
   vec2 vq = q/vec2(${W}.0, ${H}.0) - 0.5;
-  c *= 1.0 - dot(vq, vq)*(0.75 + uAim*0.7 + uStop*0.6);
+  c *= 1.0 - dot(vq, vq)*(0.75 + uAim*0.7 + stopMix*0.6);
   if(uScale >= 2.5){ float fy = fract(b.y); c *= 0.94 + 0.06*smoothstep(0.0,0.3,fy)*smoothstep(1.0,0.7,fy); }
-  c += (hash(s + fract(uTime*7.3)*91.0) - 0.5)*(0.03 + uStop*0.04 + uDead*0.08);
+  c += (hash(s + fract(uTime*7.3)*91.0) - 0.5)*(0.03 + stopMix*0.04 + uDead*0.08);
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
@@ -319,6 +325,7 @@ void main(){
     gl.uniform2f(P.u.uScreen, R.cv.width, R.cv.height); gl.uniform2f(P.u.uOff, R.offX, R.offY);
     gl.uniform2f(P.u.uBRes, BW, BH); gl.uniform2f(P.u.uSub, st.subX, st.subY); gl.uniform1f(P.u.uScale, R.scale);
     for (const [k, v] of Object.entries({ uAim: st.aim, uStop: st.stop, uSlow: st.slow, uFlash: st.flash, uInv: st.inv, uDead: st.dead, uTime: st.realT, uChroma: st.chroma, uGlitch: st.glitch })) gl.uniform1f(P.u[k], v);
+    gl.uniform3f(P.u.uStopWave, ...st.stopWave);
     R.rip.fill(0);
     const rips = st.ripples.slice(0, 8);
     rips.forEach((r, i) => R.rip.set([r.x, r.y, r.r, r.s], i * 4));

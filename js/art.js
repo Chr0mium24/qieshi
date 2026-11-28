@@ -83,21 +83,6 @@
       Lr.mul(Math.floor(x), Math.floor(y) + th + 1, 0.7);
     }
   }
-  function stencil(Lr, x0, y0, str, size, col, seed, ht = 3.2) {
-    const { c, x } = Q.canvas(size * str.length + 8, size + 8);
-    x.fillStyle = '#fff'; x.font = `900 ${size}px "Arial Black", "PingFang SC", sans-serif`; x.textBaseline = 'top';
-    x.fillText(str, 2, 2);
-    const d = x.getImageData(0, 0, c.width, c.height).data;
-    for (let y = 0; y < c.height; y++) for (let xx = 0; xx < c.width; xx++) {
-      if (d[(y * c.width + xx) * 4 + 3] < 120) continue;
-      if (Q.fbm((x0 + xx) * 0.2, (y0 + y) * 0.2, seed) < 0.34) continue;
-      const i = Lr.idx(x0 + xx, y0 + y);
-      if (i < 0 || !Lr.a[i]) continue;
-      const k = 0.55;
-      Lr.c[i * 3] = Lr.c[i * 3] * (1 - k) + col[0] * k; Lr.c[i * 3 + 1] = Lr.c[i * 3 + 1] * (1 - k) + col[1] * k; Lr.c[i * 3 + 2] = Lr.c[i * 3 + 2] * (1 - k) + col[2] * k;
-      Lr.ht[i] = Math.max(Lr.ht[i], ht);
-    }
-  }
   function neonPath(Lr, pts, em, closed) {
     const seg = (ax, ay, bx, by) => {
       const L = Math.hypot(bx - ax, by - ay), n = Math.ceil(L * 2) + 1;
@@ -267,10 +252,6 @@
       neonPath(Lr, [ox + 20, oy, ox + 34, oy, ox + 25, oy + 20], em, false);
     }
     // 喷涂编号
-    stencil(Lr, 54, 452, 'A-3', 18, [170, 170, 150], 5);
-    stencil(Lr, 1160, 520, '17', 22, [170, 170, 150], 6);
-    stencil(Lr, 600, 520, '▲▲', 12, [180, 140, 50], 7);
-    stencil(Lr, 236, 470, 'Ø-9', 14, [150, 160, 170], 8);
     // 灯具
     for (const l of Q.L.lights) {
       if (l.kind === 'fluor') { rect(Lr, l.x - 15, l.y - 4, 30, 6, [44, 50, 58], 8, 90); for (let x = l.x - 13; x <= l.x + 13; x++) Lr.set(x, l.y - 1, [30, 34, 40], 8.5, 60); }
@@ -355,7 +336,6 @@
       Lt.rf[i] = rf;
       Lt.oc[i] = 1;
     }
-    stencil(Lt, 37 * TS + 20, 13 * TS + 110, '07', 34, [190, 190, 170], 13, 11.5);
     // 货箱
     const seen = new Set();
     for (let ty = 0; ty < 40; ty++) for (let tx = 0; tx < 80; tx++) {
@@ -390,6 +370,7 @@
         for (let x = x0; x <= x1; x++) {
           const lx = x - x0;
           Lt.set(x, y, [112, 126, 142], 11.5, 170); Lt.oc[y * RW + x] = 1;
+          Lt.emit(x, y, [7, 17, 23]);
           for (let r = 1; r <= 3; r++) {
             if (r < 3 && (x + r) % 3 === 0) continue;
             Lt.set(x, y + r, r === 3 ? [46, 54, 64] : [68, 78, 90], 10.5, 110); Lt.oc[(y + r) * RW + x] = 0.8;
