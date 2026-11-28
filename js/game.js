@@ -5,9 +5,9 @@
   const { clamp, sign, W, H, RW, RH, M } = Q;
   const L = Q.L, F = Q.F, E = Q.E, PL = Q.PL, R = Q.R, C = Q.C, A = Q.A;
   const STEP = 1 / 120;
-  const BASE_TIME_SCALE = 0.81;
+  const BASE_TIME_SCALE = 0.972;
   const GLOBAL_MARK_LIMIT = 4;
-  G.STOP_MARKS = 4;
+  G.STOP_MARKS = 3;
   const STOP_KILL_PAUSE = 0.2;
   const SHOT_HIT_PAUSE_BONUS = 0.02;
   const KILL_CAMERA_TRAVEL = 0.14;
@@ -203,13 +203,11 @@
   G.activateStop = function () {
     G.stop.phase = 'active'; G.stop.t = 0; G.tickT = 0.5;
     const pl = G.pl, ammo = pl.ammo;
-    let kills = 0;
     for (const e of G.en) {
       if (!e.alive || e.marks <= 0) continue;
       E.kill(e, 'collapse', G);
-      kills++;
     }
-    pl.ammo = Math.min(6, ammo + kills);
+    pl.ammo = Math.max(2, ammo);
     G.markScale = 1;
     if (pl.ammo > ammo) { G.hud.cyl(); Q.S.play('reload'); }
   };
