@@ -5,6 +5,7 @@
   const { clamp, sign, W, H, RW, RH, M } = Q;
   const L = Q.L, F = Q.F, E = Q.E, PL = Q.PL, R = Q.R, C = Q.C, A = Q.A;
   const STEP = 1 / 120;
+  G.STOP_MARKS = 4;
   const AIM_SCALE = 0.2;
   G.skills = { s1: false, s2: false };
   G.realT = 0; G.dtReal = STEP;
@@ -134,7 +135,7 @@
     G.markAdded(e);
   };
   G.markAdded = function (e) {
-    if (G.skills.s2 && G.stop.phase === 'none' && G.totalMarks() >= 3) G.startStop(e);
+    if (G.skills.s2 && G.stop.phase === 'none' && G.totalMarks() >= G.STOP_MARKS) G.startStop(e);
   };
 
   // ---------- 技能一：瞬影处决 ----------

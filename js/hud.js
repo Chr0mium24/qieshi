@@ -133,9 +133,9 @@
       if (fl > 0) { const k = 1 - fl / 0.8; x.strokeStyle = `rgba(94,240,255,${1 - k})`; x.lineWidth = 1; x.beginPath(); x.arc(px + 4.5, py + 4.5, 4 + k * 26, 0, 7); x.stroke(); }
     }
     if (G.skills.s2) {
-      const n = Math.min(3, G.totalMarks());
-      for (let i = 0; i < 3; i++) {
-        const px = 58 + i * 8, py = 37;
+      const n = G.totalMarks();
+      for (let i = 0; i < G.STOP_MARKS; i++) {
+        const px = 66 + (i - (G.STOP_MARKS - 1) / 2) * 8, py = 37;
         x.fillStyle = i < n ? '#5ef0ff' : '#2b3646';
         x.fillRect(px - 1, py, 3, 1); x.fillRect(px, py - 1, 1, 3);
       }
