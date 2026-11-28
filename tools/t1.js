@@ -1,0 +1,10 @@
+await sleep(1500);
+console.log('STATE', JSON.stringify(await ev('Q.dbg ? Q.dbg.state() : "no dbg"')));
+console.log('BUILD', await ev('Q.A && Q.A.buildMs'));
+await shot('title');
+await ev('Q.dbg.key("KeyD", true); 0');
+await sleep(100);
+await ev('Q.dbg.key("KeyD", false); 0');
+await sleep(800);
+await shot('play');
+console.log('STATE', JSON.stringify(await ev('Q.dbg.state()')).slice(0, 600));

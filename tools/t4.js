@@ -1,0 +1,22 @@
+const st = async () => JSON.parse(await ev('JSON.stringify(Q.dbg.state())'));
+const brief = (s) => JSON.stringify({ pl: s.pl, stop: s.stop, marks: s.marks, ms: s.markScale, en: s.en.filter(e => e.m || !e.alive || e.fz).map(e => [e.t, e.x, e.y, e.alive, e.st, e.m, e.mt, e.fz]) });
+await sleep(1200);
+await ev('Q.dbg.G.paused = true; Q.dbg.place(300, 592, 1); Q.dbg.advance(0.1); 0');
+// 瞄准 + 开火
+await ev('Q.keyDown("KeyK"); Q.dbg.advance(0.2); 0');
+console.log('aim', brief(await st()));
+await shot('aim');
+await ev('Q.dbg.tap("KeyJ"); Q.dbg.advance(0.15); 0');
+await shot('shot-flight');
+await ev('Q.dbg.advance(0.4); 0');
+console.log('hit1', brief(await st()));
+await shot('hit1');
+await ev('Q.dbg.tap("KeyJ"); Q.dbg.advance(0.6); 0');
+console.log('hit2', brief(await st()));
+await ev('Q.dbg.tap("KeyJ"); Q.dbg.advance(0.12); 0');
+await shot('overload');
+await ev('Q.dbg.advance(0.5); 0');
+console.log('hit3', brief(await st()));
+await ev('Q.keyUp("KeyK"); Q.dbg.advance(0.3); 0');
+console.log('released', brief(await st()));
+await shot('after');
